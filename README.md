@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/logo.jpg" alt="Framed Open Camera" width="110" />
+</p>
+
 # Framed Open Camera
 
 [![Android CI](https://github.com/apurba2004vizag/framed-camera/actions/workflows/android-ci.yml/badge.svg)](https://github.com/apurba2004vizag/framed-camera/actions/workflows/android-ci.yml)
