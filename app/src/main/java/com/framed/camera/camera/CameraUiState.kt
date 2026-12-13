@@ -1,0 +1,32 @@
+package com.framed.camera.camera
+
+import androidx.camera.core.CameraSelector
+import com.framed.camera.vision.CoachingCue
+import com.framed.camera.vision.FramingMode
+import com.framed.camera.vision.NormalizedRect
+import com.framed.camera.vision.PoseGuide
+
+data class ManualExposureState(
+    val isManual: Boolean = false,
+    val iso: Int = 400,
+    val shutterSpeedNs: Long = 8_000_000L, // 1/125s
+    val exposureCompensationIndex: Int = 0,
+    val exposureCompensationRange: IntRange = -6..6
+)
+
+data class CameraUiState(
+    val lensFacing: Int = CameraSelector.LENS_FACING_BACK,
+    val aspectRatio: AspectRatioMode = AspectRatioMode.RATIO_3_4,
+    val manualExposure: ManualExposureState = ManualExposureState(),
+    val showManualSheet: Boolean = false,
+    val spiritLevel: SpiritLevelReading = SpiritLevelReading(),
+    val framingMode: FramingMode = FramingMode.OFF,
+    val detectedSubjectBox: NormalizedRect? = null,
+    val targetFrameBox: NormalizedRect? = null,
+    val customDrawBox: NormalizedRect? = null,
+    val coachingCue: CoachingCue = CoachingCue.Idle,
+    val isShutterReady: Boolean = false,
+    val selectedPoseGuide: PoseGuide = PoseGuide.NONE,
+    val focusPointNormalized: Pair<Float, Float>? = null,
+    val isCapturing: Boolean = false
+)
