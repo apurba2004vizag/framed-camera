@@ -1,6 +1,23 @@
 # Framed Open Camera
 
+[![Android CI](https://github.com/apurba2004vizag/framed-camera/actions/workflows/android-ci.yml/badge.svg)](https://github.com/apurba2004vizag/framed-camera/actions/workflows/android-ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/apurba2004vizag/framed-camera?label=Download%20APK&color=22c55e)](https://github.com/apurba2004vizag/framed-camera/releases/latest)
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
+
 An open-source Android camera coach and film-lab app inspired by Framed (`shootframed.com`), built with **Kotlin**, **Jetpack Compose**, **AndroidX CameraX**, and **ML Kit Object Detection**.
+
+---
+
+## Download
+
+| Channel | Link | Notes |
+| :--- | :--- | :--- |
+| **GitHub Releases (Recommended)** | **[Download Latest APK](https://github.com/apurba2004vizag/framed-camera/releases/latest/download/framed-camera-debug.apk)** | Direct `.apk` download (Android 8.0+ / API 26+) |
+| **All Versions** | **[Browse All Releases](https://github.com/apurba2004vizag/framed-camera/releases)** | Release notes & version history |
+| **Project Website** | **[framed-camera Pages](https://apurba2004vizag.github.io/framed-camera/)** | Landing page & quick install guide |
+| **Nightly / CI Builds** | **[GitHub Actions](https://github.com/apurba2004vizag/framed-camera/actions)** | Latest `main` build artifact (`framed-camera-debug-apk`) |
+
+---
 
 ## Features
 
@@ -22,6 +39,8 @@ An open-source Android camera coach and film-lab app inspired by Framed (`shootf
 - Fine-grained controls for **Exposure**, **Contrast**, **Film Grain**, **Halation**, and **Vignette**.
 - Export borders: **None**, **Gallery White**, **Paper**, **Black**, **Negative** (35mm rebate), and **Specs** (auto-prints focal length, aperture, shutter speed, ISO from EXIF + optional date stamp).
 
+---
+
 ## Architecture (MVVM)
 
 ```text
@@ -38,15 +57,17 @@ app/src/main/java/com/framed/camera/
 | :---: | :---: | :---: |
 | *Placeholder — add screenshot* | *Placeholder — add screenshot* | *Placeholder — add screenshot* |
 
-## Building & Testing
+## Building & Releasing
 
 ```bash
-./gradlew testDebugUnitTest assembleDebug
+gradle testDebugUnitTest assembleDebug
 ```
 
 - **Min SDK**: 26 (Android 8.0)
 - **Target / Compile SDK**: 35
 - **CI**: Automated unit tests and debug APK builds via `.github/workflows/android-ci.yml`.
+- **Releases**: Push a version tag (e.g. `git tag v0.1.0 && git push origin v0.1.0`) or run **Release APK** from the Actions tab with a `vMAJOR.MINOR.PATCH` tag. The workflow tests the app, builds a versioned debug APK, and attaches it to a GitHub Release.
+- **Website**: GitHub Pages deploys the download page from `docs/` whenever it changes on `main`.
 
 ## License
 
