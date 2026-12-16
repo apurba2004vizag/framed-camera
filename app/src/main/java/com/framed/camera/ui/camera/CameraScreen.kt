@@ -235,11 +235,16 @@ fun CameraScreen(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                val extLabel = when (state.extensionMode) {
-                    state.captureFormat == com.framed.camera.camera.CaptureFormat.RAW_DNG_AND_JPEG -> "STD RAW"
-                    state.extensionMode == ExtensionMode.HDR -> "HDR"
-                    state.extensionMode == ExtensionMode.NIGHT -> "NIGHT"
-                    else -> "STD"
+                val extLabel = if (
+                    state.captureFormat == com.framed.camera.camera.CaptureFormat.RAW_DNG_AND_JPEG
+                ) {
+                    "STD RAW"
+                } else {
+                    when (state.extensionMode) {
+                        ExtensionMode.HDR -> "HDR"
+                        ExtensionMode.NIGHT -> "NIGHT"
+                        else -> "STD"
+                    }
                 }
                 Surface(
                     color = if (state.extensionMode != ExtensionMode.NONE &&
