@@ -1,11 +1,13 @@
 package com.framed.camera.ui.camera
 
 import android.view.ViewGroup
+import androidx.camera.core.ImageCapture
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,9 @@ import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.CropFree
+import androidx.compose.material.icons.filled.FlashAuto
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -92,6 +98,13 @@ fun CameraScreen(
                 .aspectRatio(state.aspectRatio.ratio)
                 .align(Alignment.Center)
                 .clip(RoundedCornerShape(4.dp))
+                .pointerInput(state.minZoomRatio, state.maxZoomRatio) {
+                    detectTransformGestures { _, _, zoom, _ ->
+                        if (zoom != 1f) {
+                            viewModel.setZoomRatio(state.zoomRatio * zoom)
+                        }
+                    }
+                }
         ) {
             AndroidView(
                 factory = { previewView },
@@ -146,7 +159,19 @@ fun CameraScreen(
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                IconButton(onClick = viewModel::cycleFlashMode) {
+                    val flashIcon = when (state.flashMode) {
+                        ImageCapture.FLASH_MODE_ON -> Icons.Default.FlashOn
+                        ImageCapture.FLASH_MODE_OFF -> Icons.Default.FlashOff
+                        else -> Icons.Default.FlashAuto
+                    }
+                    Icon(
+                        imageVector = flashIcon,
+                        contentDescription = "Flash Mode",
+                        tint = if (state.flashMode == ImageCapture.FLASH_MODE_ON) FilmAmber else Color.White
+                    )
+                }
                 IconButton(onClick = viewModel::toggleManualSheet) {
                     Icon(
                         imageVector = Icons.Default.Tune,
@@ -195,6 +220,41 @@ fun CameraScreen(
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
+                }
+            }
+
+            // Quick Lens / Zoom Pills (Ultrawide, 1x, 2x, 5x based on device hardware)
+            if (state.maxZoomRatio > state.minZoomRatio) {
+                val zoomStops = buildList {
+                    if (state.minZoomRatio < 0.9f) add(state.minZoomRatio)
+                    add(1f)
+                    if (state.maxZoomRatio >= 2f) add(2f)
+                    if (state.maxZoomRatio >= 5f) add(5f)
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    zoomStops.forEach { stop ->
+                        val isSelected = kotlin.math.abs(state.zoomRatio - stop) < 0.15f
+                        val label = if (stop < 1f) {
+                            String.format(java.util.Locale.US, "%.1fx", stop)
+                        } else {
+                            "${stop.toInt()}x"
+                        }
+                        Surface(
+                            color = if (isSelected) FilmAmber else Color.Black.copy(alpha = 0.6f),
+                            shape = CircleShape,
+                            modifier = Modifier.clickable { viewModel.setZoomRatio(stop) }
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (isSelected) Color.Black else Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
                 }
             }
 

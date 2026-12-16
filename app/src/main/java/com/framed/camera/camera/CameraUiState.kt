@@ -1,6 +1,7 @@
 package com.framed.camera.camera
 
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageCapture
 import com.framed.camera.vision.CoachingCue
 import com.framed.camera.vision.FramingMode
 import com.framed.camera.vision.NormalizedRect
@@ -17,6 +18,10 @@ data class ManualExposureState(
 data class CameraUiState(
     val lensFacing: Int = CameraSelector.LENS_FACING_BACK,
     val aspectRatio: AspectRatioMode = AspectRatioMode.RATIO_3_4,
+    val zoomRatio: Float = 1f,
+    val minZoomRatio: Float = 1f,
+    val maxZoomRatio: Float = 1f,
+    val flashMode: Int = ImageCapture.FLASH_MODE_AUTO,
     val manualExposure: ManualExposureState = ManualExposureState(),
     val showManualSheet: Boolean = false,
     val spiritLevel: SpiritLevelReading = SpiritLevelReading(),

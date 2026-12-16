@@ -2,6 +2,7 @@ package com.framed.camera.camera
 
 import android.app.Application
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageCapture
 import androidx.camera.view.PreviewView
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LifecycleOwner
@@ -78,13 +79,36 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             lifecycleOwner = lifecycleOwner,
             previewView = previewView,
             lensFacing = state.lensFacing,
+            flashMode = state.flashMode,
             manualExposure = state.manualExposure,
             onExposureRangeReady = { range ->
                 _uiState.update {
                     it.copy(manualExposure = it.manualExposure.copy(exposureCompensationRange = range))
                 }
+            },
+            onZoomRangeReady = { minZ, maxZ, curZ ->
+                _uiState.update {
+                    it.copy(minZoomRatio = minZ, maxZoomRatio = maxZ, zoomRatio = curZ)
+                }
             }
         )
+    }
+
+    fun setZoomRatio(ratio: Float) {
+        val state = _uiState.value
+        val clamped = ratio.coerceIn(state.minZoomRatio, state.maxZoomRatio)
+        cameraController.setZoomRatio(clamped)
+        _uiState.update { it.copy(zoomRatio = clamped) }
+    }
+
+    fun cycleFlashMode() {
+        val next = when (_uiState.value.flashMode) {
+            ImageCapture.FLASH_MODE_AUTO -> ImageCapture.FLASH_MODE_ON
+            ImageCapture.FLASH_MODE_ON -> ImageCapture.FLASH_MODE_OFF
+            else -> ImageCapture.FLASH_MODE_AUTO
+        }
+        cameraController.setFlashMode(next)
+        _uiState.update { it.copy(flashMode = next) }
     }
 
     fun toggleLens(lifecycleOwner: LifecycleOwner, previewView: PreviewView) {

@@ -50,8 +50,10 @@ class CameraController(
         lifecycleOwner: LifecycleOwner,
         previewView: PreviewView,
         lensFacing: Int,
+        flashMode: Int,
         manualExposure: ManualExposureState,
-        onExposureRangeReady: (IntRange) -> Unit
+        onExposureRangeReady: (IntRange) -> Unit,
+        onZoomRangeReady: (minZoom: Float, maxZoom: Float, currentZoom: Float) -> Unit
     ) {
         this.previewView = previewView
         val future = ProcessCameraProvider.getInstance(context)
@@ -62,6 +64,7 @@ class CameraController(
             val previewBuilder = Preview.Builder()
             val captureBuilder = ImageCapture.Builder()
                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                .setFlashMode(flashMode)
 
             if (manualExposure.isManual) {
                 applyManualCaptureOptions(captureBuilder, manualExposure)
@@ -94,6 +97,9 @@ class CameraController(
 
             camera?.cameraInfo?.exposureState?.exposureCompensationRange?.let { range: Range<Int> ->
                 onExposureRangeReady(range.lower..range.upper)
+            }
+            camera?.cameraInfo?.zoomState?.value?.let { zs ->
+                onZoomRangeReady(zs.minZoomRatio, zs.maxZoomRatio, zs.zoomRatio)
             }
             applyLiveExposure(manualExposure)
         }, ContextCompat.getMainExecutor(context))
@@ -137,6 +143,16 @@ class CameraController(
             cam2Control.setCaptureRequestOptions(options)
             cam.cameraControl.setExposureCompensationIndex(manual.exposureCompensationIndex)
         }
+    }
+
+    fun setZoomRatio(ratio: Float) {
+        val cam = camera ?: return
+        val zs = cam.cameraInfo.zoomState.value ?: return
+        cam.cameraControl.setZoomRatio(ratio.coerceIn(zs.minZoomRatio, zs.maxZoomRatio))
+    }
+
+    fun setFlashMode(mode: Int) {
+        imageCapture?.flashMode = mode
     }
 
     fun tapToFocus(x: Float, y: Float) {
