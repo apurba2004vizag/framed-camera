@@ -4,6 +4,8 @@ import androidx.annotation.OptIn
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageProxy
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.label.ImageLabeling
+import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
 import com.google.mlkit.vision.objects.DetectedObject
 import com.google.mlkit.vision.objects.ObjectDetection
 import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions
@@ -22,12 +24,19 @@ class SubjectAnalyzer {
         .build()
 
     private val detector = ObjectDetection.getClient(options)
+    private val labeler = ImageLabeling.getClient(
+        ImageLabelerOptions.Builder().setConfidenceThreshold(0.55f).build()
+    )
 
     private val _primarySubject = MutableStateFlow<NormalizedRect?>(null)
     val primarySubject: StateFlow<NormalizedRect?> = _primarySubject.asStateFlow()
 
+    private val _sceneInsight = MutableStateFlow<SceneInsight?>(null)
+    val sceneInsight: StateFlow<SceneInsight?> = _sceneInsight.asStateFlow()
+
     @Volatile
     private var isProcessing = false
+    private var frameCounter = 0
 
     @OptIn(ExperimentalGetImage::class)
     fun analyze(imageProxy: ImageProxy, isFrontCamera: Boolean) {
@@ -58,8 +67,20 @@ class SubjectAnalyzer {
                 _primarySubject.value = null
             }
             .addOnCompleteListener {
-                isProcessing = false
-                imageProxy.close()
+                frameCounter++
+                if (frameCounter % 4 == 0) {
+                    labeler.process(inputImage)
+                        .addOnSuccessListener { labels ->
+                            _sceneInsight.value = SceneAdvisor.analyzeLabels(labels)
+                        }
+                        .addOnCompleteListener {
+                            isProcessing = false
+                            imageProxy.close()
+                        }
+                } else {
+                    isProcessing = false
+                    imageProxy.close()
+                }
             }
     }
 
@@ -95,5 +116,6 @@ class SubjectAnalyzer {
 
     fun close() {
         detector.close()
+        labeler.close()
     }
 }

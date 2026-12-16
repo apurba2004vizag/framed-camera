@@ -129,6 +129,23 @@ fun CameraScreen(
                     .align(Alignment.TopCenter)
                     .padding(top = 12.dp)
             )
+
+            state.sceneInsight?.let { insight ->
+                Surface(
+                    color = Color.Black.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 12.dp, top = 12.dp)
+                ) {
+                    Text(
+                        text = "${insight.category} • ${(insight.confidence * 100).toInt()}%",
+                        color = FilmAmber,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
         }
 
         // Top Bar
@@ -302,6 +319,12 @@ fun CameraScreen(
                         }
                         viewModel.setFramingMode(next)
                     }
+                )
+                CoachModeChip(
+                    label = "Auto-Zoom",
+                    icon = Icons.Default.AutoAwesome,
+                    selected = state.autoZoomEnabled,
+                    onClick = viewModel::toggleAutoZoom
                 )
                 CoachModeChip(
                     label = state.selectedPoseGuide.label,

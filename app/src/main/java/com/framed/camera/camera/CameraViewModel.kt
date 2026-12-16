@@ -59,13 +59,29 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                         isHorizonLevel = state.spiritLevel.isLevel,
                         rollDegrees = state.spiritLevel.rollDegrees
                     )
+                    val nextZoom = if (state.autoZoomEnabled && subject != null && eval.targetBox != null && subject.area > 0.01f) {
+                        val scaleFactor = kotlin.math.sqrt(eval.targetBox.area / subject.area)
+                        val desired = (state.zoomRatio * scaleFactor).coerceIn(state.minZoomRatio, state.maxZoomRatio)
+                        val smoothed = state.zoomRatio + 0.15f * (desired - state.zoomRatio)
+                        cameraController.setZoomRatio(smoothed)
+                        smoothed
+                    } else {
+                        state.zoomRatio
+                    }
                     state.copy(
                         detectedSubjectBox = subject,
                         targetFrameBox = eval.targetBox,
                         coachingCue = eval.cue,
-                        isShutterReady = eval.isAligned
+                        isShutterReady = eval.isAligned,
+                        zoomRatio = nextZoom
                     )
                 }
+            }
+        }
+
+        viewModelScope.launch {
+            subjectAnalyzer.sceneInsight.collect { insight ->
+                _uiState.update { it.copy(sceneInsight = insight) }
             }
         }
     }
@@ -98,6 +114,10 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     fun toggleRawSensorTuning(lifecycleOwner: LifecycleOwner, previewView: PreviewView) {
         _uiState.update { it.copy(rawSensorTuning = !it.rawSensorTuning) }
         bindCamera(lifecycleOwner, previewView)
+    }
+
+    fun toggleAutoZoom() {
+        _uiState.update { it.copy(autoZoomEnabled = !it.autoZoomEnabled) }
     }
 
     fun setZoomRatio(ratio: Float) {

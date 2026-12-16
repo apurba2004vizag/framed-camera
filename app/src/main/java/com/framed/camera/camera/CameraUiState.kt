@@ -6,6 +6,7 @@ import com.framed.camera.vision.CoachingCue
 import com.framed.camera.vision.FramingMode
 import com.framed.camera.vision.NormalizedRect
 import com.framed.camera.vision.PoseGuide
+import com.framed.camera.vision.SceneInsight
 
 data class ManualExposureState(
     val isManual: Boolean = false,
@@ -27,6 +28,8 @@ data class CameraUiState(
     val showManualSheet: Boolean = false,
     val spiritLevel: SpiritLevelReading = SpiritLevelReading(),
     val framingMode: FramingMode = FramingMode.OFF,
+    val autoZoomEnabled: Boolean = false,
+    val sceneInsight: SceneInsight? = null,
     val detectedSubjectBox: NormalizedRect? = null,
     val targetFrameBox: NormalizedRect? = null,
     val customDrawBox: NormalizedRect? = null,

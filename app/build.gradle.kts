@@ -66,6 +66,7 @@ dependencies {
     implementation(libs.androidx.camera.view)
 
     implementation(libs.mlkit.objectdetection)
+    implementation(libs.mlkit.imagelabeling)
     implementation(libs.androidx.exifinterface)
     implementation(libs.kotlinx.coroutines.android)
 
