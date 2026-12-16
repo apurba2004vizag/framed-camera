@@ -22,6 +22,7 @@ data class CameraUiState(
     val minZoomRatio: Float = 1f,
     val maxZoomRatio: Float = 1f,
     val flashMode: Int = ImageCapture.FLASH_MODE_AUTO,
+    val rawSensorTuning: Boolean = true,
     val manualExposure: ManualExposureState = ManualExposureState(),
     val showManualSheet: Boolean = false,
     val spiritLevel: SpiritLevelReading = SpiritLevelReading(),

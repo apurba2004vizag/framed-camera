@@ -159,7 +159,21 @@ fun CameraScreen(
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    color = if (state.rawSensorTuning) FilmAmber else Color.Black.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.clickable {
+                        viewModel.toggleRawSensorTuning(lifecycleOwner, previewView)
+                    }
+                ) {
+                    Text(
+                        text = if (state.rawSensorTuning) "RAW-TUNED" else "OEM",
+                        color = if (state.rawSensorTuning) Color.Black else Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
                 IconButton(onClick = viewModel::cycleFlashMode) {
                     val flashIcon = when (state.flashMode) {
                         ImageCapture.FLASH_MODE_ON -> Icons.Default.FlashOn

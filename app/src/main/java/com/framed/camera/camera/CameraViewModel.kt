@@ -80,6 +80,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             previewView = previewView,
             lensFacing = state.lensFacing,
             flashMode = state.flashMode,
+            rawSensorTuning = state.rawSensorTuning,
             manualExposure = state.manualExposure,
             onExposureRangeReady = { range ->
                 _uiState.update {
@@ -92,6 +93,11 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         )
+    }
+
+    fun toggleRawSensorTuning(lifecycleOwner: LifecycleOwner, previewView: PreviewView) {
+        _uiState.update { it.copy(rawSensorTuning = !it.rawSensorTuning) }
+        bindCamera(lifecycleOwner, previewView)
     }
 
     fun setZoomRatio(ratio: Float) {

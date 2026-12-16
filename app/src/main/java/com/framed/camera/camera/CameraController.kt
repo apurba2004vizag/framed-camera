@@ -51,6 +51,7 @@ class CameraController(
         previewView: PreviewView,
         lensFacing: Int,
         flashMode: Int,
+        rawSensorTuning: Boolean,
         manualExposure: ManualExposureState,
         onExposureRangeReady: (IntRange) -> Unit,
         onZoomRangeReady: (minZoom: Float, maxZoom: Float, currentZoom: Float) -> Unit
@@ -66,6 +67,9 @@ class CameraController(
                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                 .setFlashMode(flashMode)
 
+            if (rawSensorTuning) {
+                applyRawSensorTuning(captureBuilder)
+            }
             if (manualExposure.isManual) {
                 applyManualCaptureOptions(captureBuilder, manualExposure)
             }
@@ -103,6 +107,27 @@ class CameraController(
             }
             applyLiveExposure(manualExposure)
         }, ContextCompat.getMainExecutor(context))
+    }
+
+    @OptIn(ExperimentalCamera2Interop::class)
+    private fun applyRawSensorTuning(builder: ImageCapture.Builder) {
+        val extender = Camera2Interop.Extender(builder)
+        extender.setCaptureRequestOption(
+            CaptureRequest.NOISE_REDUCTION_MODE,
+            CaptureRequest.NOISE_REDUCTION_MODE_OFF
+        )
+        extender.setCaptureRequestOption(
+            CaptureRequest.EDGE_MODE,
+            CaptureRequest.EDGE_MODE_OFF
+        )
+        extender.setCaptureRequestOption(
+            CaptureRequest.CONTROL_SCENE_MODE,
+            CaptureRequest.CONTROL_SCENE_MODE_DISABLED
+        )
+        extender.setCaptureRequestOption(
+            CaptureRequest.CONTROL_EFFECT_MODE,
+            CaptureRequest.CONTROL_EFFECT_MODE_OFF
+        )
     }
 
     @OptIn(ExperimentalCamera2Interop::class)
@@ -247,7 +272,7 @@ class CameraController(
 
         val outFile = File(context.cacheDir, "framed_capture_${System.currentTimeMillis()}.jpg")
         FileOutputStream(outFile).use { fos ->
-            cropped.compress(Bitmap.CompressFormat.JPEG, 96, fos)
+            cropped.compress(Bitmap.CompressFormat.JPEG, 98, fos)
         }
         cropped.recycle()
 
