@@ -1,5 +1,6 @@
 package com.framed.camera.vision
 
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageProxy
@@ -12,6 +13,7 @@ import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Runs on-device ML Kit Object Detection on the CameraX ImageAnalysis stream
@@ -40,48 +42,64 @@ class SubjectAnalyzer {
 
     @OptIn(ExperimentalGetImage::class)
     fun analyze(imageProxy: ImageProxy, isFrontCamera: Boolean) {
-        val mediaImage = imageProxy.image
-        if (mediaImage == null || isProcessing) {
+        if (isProcessing) {
             imageProxy.close()
             return
         }
 
         isProcessing = true
-        val rotation = imageProxy.imageInfo.rotationDegrees
-        val inputImage = InputImage.fromMediaImage(mediaImage, rotation)
+        val proxyClosed = AtomicBoolean(false)
+        fun finishFrame() {
+            isProcessing = false
+            if (proxyClosed.compareAndSet(false, true)) imageProxy.close()
+        }
 
-        // Effective dimensions after rotation
-        val rotatedWidth = if (rotation == 90 || rotation == 270) imageProxy.height else imageProxy.width
-        val rotatedHeight = if (rotation == 90 || rotation == 270) imageProxy.width else imageProxy.height
+        try {
+            val mediaImage = imageProxy.image
+            if (mediaImage == null) {
+                finishFrame()
+                return
+            }
+            val rotation = imageProxy.imageInfo.rotationDegrees
+            val inputImage = InputImage.fromMediaImage(mediaImage, rotation)
 
-        detector.process(inputImage)
-            .addOnSuccessListener { objects ->
-                _primarySubject.value = pickPrimarySubject(
-                    objects = objects,
-                    frameWidth = rotatedWidth.toFloat(),
-                    frameHeight = rotatedHeight.toFloat(),
-                    mirrorX = isFrontCamera
-                )
-            }
-            .addOnFailureListener {
-                _primarySubject.value = null
-            }
-            .addOnCompleteListener {
-                frameCounter++
-                if (frameCounter % 4 == 0) {
-                    labeler.process(inputImage)
-                        .addOnSuccessListener { labels ->
-                            _sceneInsight.value = SceneAdvisor.analyzeLabels(labels)
-                        }
-                        .addOnCompleteListener {
-                            isProcessing = false
-                            imageProxy.close()
-                        }
-                } else {
-                    isProcessing = false
-                    imageProxy.close()
+            // Effective dimensions after rotation
+            val rotatedWidth = if (rotation == 90 || rotation == 270) imageProxy.height else imageProxy.width
+            val rotatedHeight = if (rotation == 90 || rotation == 270) imageProxy.width else imageProxy.height
+
+            val labelSceneThisFrame = ++frameCounter % 4 == 0
+            detector.process(inputImage)
+                .addOnSuccessListener { objects ->
+                    _primarySubject.value = pickPrimarySubject(
+                        objects = objects,
+                        frameWidth = rotatedWidth.toFloat(),
+                        frameHeight = rotatedHeight.toFloat(),
+                        mirrorX = isFrontCamera
+                    )
                 }
-            }
+                .addOnFailureListener {
+                    _primarySubject.value = null
+                }
+                .addOnCompleteListener {
+                    if (labelSceneThisFrame) {
+                        try {
+                            labeler.process(inputImage)
+                                .addOnSuccessListener { labels ->
+                                    _sceneInsight.value = SceneAdvisor.analyzeLabels(labels)
+                                }
+                                .addOnCompleteListener { finishFrame() }
+                        } catch (exception: Exception) {
+                            Log.w(TAG, "Scene labeling could not process a camera frame", exception)
+                            finishFrame()
+                        }
+                    } else {
+                        finishFrame()
+                    }
+                }
+        } catch (exception: Exception) {
+            Log.e(TAG, "Failed to process a camera frame", exception)
+            finishFrame()
+        }
     }
 
     private fun pickPrimarySubject(
@@ -117,5 +135,9 @@ class SubjectAnalyzer {
     fun close() {
         detector.close()
         labeler.close()
+    }
+
+    companion object {
+        private const val TAG = "SubjectAnalyzer"
     }
 }

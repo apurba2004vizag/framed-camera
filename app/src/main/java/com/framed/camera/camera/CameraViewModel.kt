@@ -3,10 +3,12 @@ package com.framed.camera.camera
 import android.app.Application
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
+import androidx.camera.extensions.ExtensionMode
 import androidx.camera.view.PreviewView
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.viewModelScope
+import java.lang.ref.WeakReference
 import com.framed.camera.vision.FramingCoachEngine
 import com.framed.camera.vision.FramingMode
 import com.framed.camera.vision.NormalizedRect
@@ -27,6 +29,10 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _uiState = MutableStateFlow(CameraUiState())
     val uiState: StateFlow<CameraUiState> = _uiState.asStateFlow()
+    private var lifecycleOwnerRef: WeakReference<LifecycleOwner>? = null
+    private var previewViewRef: WeakReference<PreviewView>? = null
+    private var cameraErrorHandler: (Throwable) -> Unit = {}
+    private var cameraScreenActive = false
 
     init {
         viewModelScope.launch {
@@ -81,7 +87,18 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
         viewModelScope.launch {
             subjectAnalyzer.sceneInsight.collect { insight ->
-                _uiState.update { it.copy(sceneInsight = insight) }
+                val nextMode = if (insight?.category == "Low Light") {
+                    ExtensionMode.NIGHT
+                } else {
+                    ExtensionMode.HDR
+                }
+                val changed = _uiState.value.extensionMode != nextMode
+                _uiState.update { it.copy(sceneInsight = insight, extensionMode = nextMode) }
+                if (changed) {
+                    val owner = lifecycleOwnerRef?.get()
+                    val preview = previewViewRef?.get()
+                    if (cameraScreenActive && owner != null && preview != null) bindCamera(owner, preview)
+                }
             }
         }
     }
@@ -89,7 +106,21 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     fun startSensors() = spiritLevelSensor.start()
     fun stopSensors() = spiritLevelSensor.stop()
 
-    fun bindCamera(lifecycleOwner: LifecycleOwner, previewView: PreviewView) {
+    fun unbindCamera() {
+        cameraScreenActive = false
+        cameraErrorHandler = {}
+        cameraController.unbindCamera()
+    }
+
+    fun bindCamera(
+        lifecycleOwner: LifecycleOwner,
+        previewView: PreviewView,
+        onCameraError: ((Throwable) -> Unit)? = null
+    ) {
+        cameraScreenActive = true
+        onCameraError?.let { cameraErrorHandler = it }
+        lifecycleOwnerRef = WeakReference(lifecycleOwner)
+        previewViewRef = WeakReference(previewView)
         val state = _uiState.value
         cameraController.bindCamera(
             lifecycleOwner = lifecycleOwner,
@@ -97,6 +128,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             lensFacing = state.lensFacing,
             flashMode = state.flashMode,
             rawSensorTuning = state.rawSensorTuning,
+            extensionMode = state.extensionMode,
+            captureFormat = state.captureFormat,
             manualExposure = state.manualExposure,
             onExposureRangeReady = { range ->
                 _uiState.update {
@@ -107,8 +140,50 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update {
                     it.copy(minZoomRatio = minZ, maxZoomRatio = maxZ, zoomRatio = curZ)
                 }
-            }
+            },
+            onRawCaptureSupportReady = { supported ->
+                val shouldRestoreJpeg = !supported &&
+                    _uiState.value.captureFormat == CaptureFormat.RAW_DNG_AND_JPEG
+                _uiState.update { state ->
+                    state.copy(
+                        rawCaptureSupported = supported,
+                        captureFormat = if (supported) state.captureFormat else CaptureFormat.JPEG
+                    )
+                }
+                if (shouldRestoreJpeg) {
+                    val owner = lifecycleOwnerRef?.get()
+                    val preview = previewViewRef?.get()
+                    if (cameraScreenActive && owner != null && preview != null) bindCamera(owner, preview)
+                }
+            },
+            onCameraError = cameraErrorHandler
         )
+    }
+
+    fun cycleExtensionMode(lifecycleOwner: LifecycleOwner, previewView: PreviewView) {
+        val next = when (_uiState.value.extensionMode) {
+            ExtensionMode.NONE -> ExtensionMode.HDR
+            ExtensionMode.HDR -> ExtensionMode.NIGHT
+            else -> ExtensionMode.NONE
+        }
+        _uiState.update { it.copy(extensionMode = next) }
+        bindCamera(lifecycleOwner, previewView)
+    }
+
+    fun toggleGrid() {
+        _uiState.update { it.copy(showGrid = !it.showGrid) }
+    }
+
+    fun toggleCaptureFormat(lifecycleOwner: LifecycleOwner, previewView: PreviewView) {
+        val state = _uiState.value
+        if (!state.rawCaptureSupported) return
+        val next = if (state.captureFormat == CaptureFormat.JPEG) {
+            CaptureFormat.RAW_DNG_AND_JPEG
+        } else {
+            CaptureFormat.JPEG
+        }
+        _uiState.update { it.copy(captureFormat = next) }
+        bindCamera(lifecycleOwner, previewView)
     }
 
     fun toggleRawSensorTuning(lifecycleOwner: LifecycleOwner, previewView: PreviewView) {
@@ -125,6 +200,12 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         val clamped = ratio.coerceIn(state.minZoomRatio, state.maxZoomRatio)
         cameraController.setZoomRatio(clamped)
         _uiState.update { it.copy(zoomRatio = clamped) }
+    }
+
+    fun zoomBy(scaleFactor: Float) {
+        if (scaleFactor.isFinite() && scaleFactor > 0f) {
+            setZoomRatio(_uiState.value.zoomRatio * scaleFactor)
+        }
     }
 
     fun cycleFlashMode() {
@@ -163,7 +244,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun cyclePoseGuide() {
-        val guides = PoseGuide.entries
+        val guides = PoseGuide.entries.filter { it != PoseGuide.RULE_OF_THIRDS }
         val next = guides[(_uiState.value.selectedPoseGuide.ordinal + 1) % guides.size]
         _uiState.update { it.copy(selectedPoseGuide = next) }
     }
@@ -190,16 +271,16 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun capturePhoto(onCaptured: (File) -> Unit, onError: (Throwable) -> Unit) {
+    fun capturePhoto(onError: (Throwable) -> Unit) {
         if (_uiState.value.isCapturing) return
         _uiState.update { it.copy(isCapturing = true) }
         val state = _uiState.value
         cameraController.capturePhoto(
             aspectRatio = state.aspectRatio,
             lensFacing = state.lensFacing,
+            captureFormat = state.captureFormat,
             onCaptured = { file ->
-                _uiState.update { it.copy(isCapturing = false) }
-                onCaptured(file)
+                _uiState.update { it.copy(isCapturing = false, lastCapturedPath = file.absolutePath) }
             },
             onError = { err ->
                 _uiState.update { it.copy(isCapturing = false) }
@@ -211,6 +292,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     override fun onCleared() {
         super.onCleared()
         spiritLevelSensor.stop()
+        cameraScreenActive = false
         subjectAnalyzer.close()
         cameraController.release()
     }

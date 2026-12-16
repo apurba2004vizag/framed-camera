@@ -85,10 +85,10 @@ fun FramingOverlay(
         val w = size.width
         val h = size.height
 
-        // Detected subject bounding box (subtle dashed amber)
+        // Detected subject box stays visually distinct from the alignment target.
         if (framingMode != FramingMode.OFF && detectedSubject != null) {
             drawRect(
-                color = FilmAmber.copy(alpha = 0.7f),
+                color = if (isAligned) ReadyEmerald else FilmAmber.copy(alpha = 0.7f),
                 topLeft = Offset(detectedSubject.left * w, detectedSubject.top * h),
                 size = Size(detectedSubject.width * w, detectedSubject.height * h),
                 style = Stroke(

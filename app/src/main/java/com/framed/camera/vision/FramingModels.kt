@@ -42,5 +42,7 @@ enum class PoseGuide(val label: String) {
     PORTRAIT("Portrait"),
     WAIST_UP("Waist-Up"),
     FULL_BODY("Full Body"),
+    STREET("Street"),
+    COUPLE("Couple"),
     RULE_OF_THIRDS("Thirds Grid")
 }

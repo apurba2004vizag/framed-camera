@@ -16,7 +16,8 @@ object FrameBorderRenderer {
         photo: Bitmap,
         style: BorderStyle,
         exif: ExifMetadata,
-        showDateStamp: Boolean
+        showDateStamp: Boolean,
+        showExifText: Boolean = true
     ): Bitmap {
         if (style == BorderStyle.NONE) {
             return photo.copy(Bitmap.Config.ARGB_8888, false)
@@ -54,9 +55,12 @@ object FrameBorderRenderer {
                 photoBottom = topPad + photo.height,
                 bottomPad = bottomPad,
                 exif = exif,
-                showDateStamp = showDateStamp
+                showDateStamp = showDateStamp,
+                showExifText = showExifText
             )
-        } else if (showDateStamp && style == BorderStyle.NEGATIVE) {
+        } else if (showDateStamp && style == BorderStyle.NEGATIVE &&
+            ExifSpecsFormatter.formatDateStamp(exif.dateTaken).isNotEmpty()
+        ) {
             val stampPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.parseColor("#E88D38")
                 textSize = (bottomPad * 0.24f).coerceAtLeast(18f)
@@ -117,7 +121,8 @@ object FrameBorderRenderer {
         photoBottom: Int,
         bottomPad: Int,
         exif: ExifMetadata,
-        showDateStamp: Boolean
+        showDateStamp: Boolean,
+        showExifText: Boolean
     ) {
         val specsPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#222222")
@@ -125,11 +130,14 @@ object FrameBorderRenderer {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
-        val specsText = ExifSpecsFormatter.formatSpecsLine(exif)
-        val specsY = photoBottom + bottomPad * 0.48f
-        canvas.drawText(specsText, outW / 2f, specsY, specsPaint)
+        if (showExifText) {
+            val specsText = ExifSpecsFormatter.formatSpecsLine(exif)
+            val specsY = photoBottom + bottomPad * 0.48f
+            canvas.drawText(specsText, outW / 2f, specsY, specsPaint)
+        }
 
-        if (showDateStamp) {
+        val dateStamp = ExifSpecsFormatter.formatDateStamp(exif.dateTaken)
+        if (showDateStamp && dateStamp.isNotEmpty()) {
             val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.parseColor("#777777")
                 textSize = (bottomPad * 0.18f).coerceAtLeast(14f)
@@ -137,7 +145,7 @@ object FrameBorderRenderer {
                 textAlign = Paint.Align.CENTER
             }
             canvas.drawText(
-                ExifSpecsFormatter.formatDateStamp(exif.dateTaken),
+                dateStamp,
                 outW / 2f,
                 photoBottom + bottomPad * 0.76f,
                 datePaint

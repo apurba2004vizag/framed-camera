@@ -5,10 +5,10 @@ import android.graphics.Bitmap
 enum class BorderStyle(val label: String) {
     NONE("None"),
     GALLERY_WHITE("Gallery White"),
-    PAPER("Paper"),
-    BLACK("Black"),
+    PAPER("Warm Paper"),
+    BLACK("Matte Black"),
     NEGATIVE("Negative"),
-    SPECS("Specs")
+    SPECS("Specs Frame")
 }
 
 data class FilmAdjustments(
@@ -19,7 +19,8 @@ data class FilmAdjustments(
     val halation: Float = 0.15f,      // 0f..1f
     val vignette: Float = 0.2f,       // 0f..1f
     val borderStyle: BorderStyle = BorderStyle.SPECS,
-    val showDateStamp: Boolean = true
+    val showDateStamp: Boolean = true,
+    val showExifText: Boolean = true
 ) {
     fun clamped(): FilmAdjustments = copy(
         exposureEv = exposureEv.coerceIn(-2f, 2f),

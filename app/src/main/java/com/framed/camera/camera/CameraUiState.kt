@@ -2,11 +2,17 @@ package com.framed.camera.camera
 
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
+import androidx.camera.extensions.ExtensionMode
 import com.framed.camera.vision.CoachingCue
 import com.framed.camera.vision.FramingMode
 import com.framed.camera.vision.NormalizedRect
 import com.framed.camera.vision.PoseGuide
 import com.framed.camera.vision.SceneInsight
+
+enum class CaptureFormat {
+    JPEG,
+    RAW_DNG_AND_JPEG
+}
 
 data class ManualExposureState(
     val isManual: Boolean = false,
@@ -24,6 +30,11 @@ data class CameraUiState(
     val maxZoomRatio: Float = 1f,
     val flashMode: Int = ImageCapture.FLASH_MODE_AUTO,
     val rawSensorTuning: Boolean = true,
+    val extensionMode: Int = ExtensionMode.HDR,
+    val captureFormat: CaptureFormat = CaptureFormat.JPEG,
+    val rawCaptureSupported: Boolean = false,
+    val showGrid: Boolean = false,
+    val lastCapturedPath: String? = null,
     val manualExposure: ManualExposureState = ManualExposureState(),
     val showManualSheet: Boolean = false,
     val spiritLevel: SpiritLevelReading = SpiritLevelReading(),

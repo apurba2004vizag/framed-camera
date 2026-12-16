@@ -46,6 +46,18 @@ fun PoseOverlayCanvas(
                 style = stroke
             )
 
+            PoseGuide.STREET -> drawPath(
+                path = PoseOverlayCatalog.buildStreetPath(w, h),
+                color = guideColor,
+                style = stroke
+            )
+
+            PoseGuide.COUPLE -> drawPath(
+                path = PoseOverlayCatalog.buildCouplePath(w, h),
+                color = guideColor,
+                style = stroke
+            )
+
             PoseGuide.RULE_OF_THIRDS -> {
                 PoseOverlayCatalog.thirdLines(w, h).forEach { (start, end) ->
                     drawLine(

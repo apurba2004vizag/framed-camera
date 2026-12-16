@@ -183,6 +183,21 @@ fun FilmLabScreen(
                     )
                 }
             }
+            if (adj.borderStyle == BorderStyle.SPECS) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("EXIF Text", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    Switch(
+                        checked = adj.showExifText,
+                        onCheckedChange = { show ->
+                            viewModel.updateAdjustments { it.copy(showExifText = show) }
+                        }
+                    )
+                }
+            }
 
             LabSlider(
                 label = "Exposure (${String.format(Locale.US, "%+.2f", adj.exposureEv)} EV)",

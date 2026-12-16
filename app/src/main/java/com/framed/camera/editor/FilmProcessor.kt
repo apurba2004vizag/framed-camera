@@ -25,87 +25,83 @@ object FilmProcessor {
         val width = source.width
         val height = source.height
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(output)
-
-        // 1. Color grading + Exposure + Contrast
-        val baseMatrix = ColorMatrix(adj.preset.colorMatrix)
-        val exposureScale = 2f.pow(adj.exposureEv)
-        val contrastTranslate = (-0.5f * adj.contrast + 0.5f) * 255f
-
-        val toneMatrix = ColorMatrix(
-            floatArrayOf(
-                adj.contrast * exposureScale, 0f, 0f, 0f, contrastTranslate,
-                0f, adj.contrast * exposureScale, 0f, 0f, contrastTranslate,
-                0f, 0f, adj.contrast * exposureScale, 0f, contrastTranslate,
-                0f, 0f, 0f, 1f, 0f
+        try {
+            val canvas = Canvas(output)
+            val baseMatrix = ColorMatrix(adj.preset.colorMatrix)
+            val exposureScale = 2f.pow(adj.exposureEv)
+            val contrastTranslate = (-0.5f * adj.contrast + 0.5f) * 255f
+            val toneMatrix = ColorMatrix(
+                floatArrayOf(
+                    adj.contrast * exposureScale, 0f, 0f, 0f, contrastTranslate,
+                    0f, adj.contrast * exposureScale, 0f, 0f, contrastTranslate,
+                    0f, 0f, adj.contrast * exposureScale, 0f, contrastTranslate,
+                    0f, 0f, 0f, 1f, 0f
+                )
             )
-        )
-        baseMatrix.postConcat(toneMatrix)
+            baseMatrix.postConcat(toneMatrix)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                colorFilter = ColorMatrixColorFilter(baseMatrix)
+            }
+            canvas.drawBitmap(source, 0f, 0f, paint)
 
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            colorFilter = ColorMatrixColorFilter(baseMatrix)
+            if (adj.halation > 0.01f) applyHalation(canvas, output, adj.halation)
+            if (adj.grain > 0.01f) applyGrain(output, adj.grain)
+            if (adj.vignette > 0.01f) applyVignette(canvas, width, height, adj.vignette)
+            return output
+        } catch (exception: Exception) {
+            output.recycle()
+            throw exception
         }
-        canvas.drawBitmap(source, 0f, 0f, paint)
-
-        // 2. Halation (subtle warm red-orange glow over bright highlights)
-        if (adj.halation > 0.01f) {
-            applyHalation(canvas, output, adj.halation)
-        }
-
-        // 3. Monochromatic Film Grain
-        if (adj.grain > 0.01f) {
-            applyGrain(output, adj.grain)
-        }
-
-        // 4. Radial Vignette
-        if (adj.vignette > 0.01f) {
-            applyVignette(canvas, width, height, adj.vignette)
-        }
-
-        return output
     }
 
     private fun applyHalation(canvas: Canvas, base: Bitmap, strength: Float) {
         val scale = 0.125f
         val smallW = (base.width * scale).toInt().coerceAtLeast(16)
         val smallH = (base.height * scale).toInt().coerceAtLeast(16)
-        val downsampled = Bitmap.createScaledBitmap(base, smallW, smallH, true)
-
-        val halationMatrix = ColorMatrix(
-            floatArrayOf(
-                1.4f, 0f, 0f, 0f, -90f,
-                0.4f, 0.2f, 0f, 0f, -95f,
-                0f, 0f, 0f, 0f, -120f,
-                0f, 0f, 0f, strength * 0.45f, 0f
+        var downsampled: Bitmap? = null
+        var upscaled: Bitmap? = null
+        try {
+            val reduced = Bitmap.createScaledBitmap(base, smallW, smallH, true)
+            downsampled = reduced
+            val halationMatrix = ColorMatrix(
+                floatArrayOf(
+                    1.4f, 0f, 0f, 0f, -90f,
+                    0.4f, 0.2f, 0f, 0f, -95f,
+                    0f, 0f, 0f, 0f, -120f,
+                    0f, 0f, 0f, strength * 0.45f, 0f
+                )
             )
-        )
-        val halationPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = ColorMatrixColorFilter(halationMatrix)
+            val halationPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                colorFilter = ColorMatrixColorFilter(halationMatrix)
+            }
+            val enlarged = Bitmap.createScaledBitmap(reduced, base.width, base.height, true)
+            upscaled = enlarged
+            canvas.drawBitmap(enlarged, 0f, 0f, halationPaint)
+        } finally {
+            if (upscaled !== downsampled) upscaled?.recycle()
+            downsampled?.recycle()
         }
-        val upscaled = Bitmap.createScaledBitmap(downsampled, base.width, base.height, true)
-        canvas.drawBitmap(upscaled, 0f, 0f, halationPaint)
-        downsampled.recycle()
-        upscaled.recycle()
     }
 
     private fun applyGrain(bitmap: Bitmap, strength: Float) {
         val w = bitmap.width
         val h = bitmap.height
-        val pixels = IntArray(w * h)
-        bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
-
+        val row = IntArray(w)
         val amplitude = (strength * 28f).toInt().coerceAtLeast(1)
         val rng = Random(42)
 
-        for (i in pixels.indices) {
-            val c = pixels[i]
-            val delta = rng.nextInt(-amplitude, amplitude + 1)
-            val r = ((c shr 16 and 0xFF) + delta).coerceIn(0, 255)
-            val g = ((c shr 8 and 0xFF) + delta).coerceIn(0, 255)
-            val b = ((c and 0xFF) + delta).coerceIn(0, 255)
-            pixels[i] = (c and 0xFF000000.toInt()) or (r shl 16) or (g shl 8) or b
+        for (y in 0 until h) {
+            bitmap.getPixels(row, 0, w, 0, y, w, 1)
+            for (x in row.indices) {
+                val color = row[x]
+                val delta = rng.nextInt(-amplitude, amplitude + 1)
+                val red = ((color shr 16 and 0xFF) + delta).coerceIn(0, 255)
+                val green = ((color shr 8 and 0xFF) + delta).coerceIn(0, 255)
+                val blue = ((color and 0xFF) + delta).coerceIn(0, 255)
+                row[x] = (color and 0xFF000000.toInt()) or (red shl 16) or (green shl 8) or blue
+            }
+            bitmap.setPixels(row, 0, w, 0, y, w, 1)
         }
-        bitmap.setPixels(pixels, 0, w, 0, 0, w, h)
     }
 
     private fun applyVignette(canvas: Canvas, width: Int, height: Int, strength: Float) {

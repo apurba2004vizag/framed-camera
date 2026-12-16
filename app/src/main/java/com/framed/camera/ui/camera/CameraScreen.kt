@@ -1,9 +1,12 @@
 package com.framed.camera.ui.camera
 
+import android.graphics.BitmapFactory
 import android.view.ViewGroup
 import androidx.camera.core.ImageCapture
+import androidx.camera.extensions.ExtensionMode
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +33,7 @@ import androidx.compose.material.icons.filled.CropFree
 import androidx.compose.material.icons.filled.FlashAuto
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,18 +42,28 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.framed.camera.camera.AspectRatioMode
 import com.framed.camera.camera.CameraViewModel
 import com.framed.camera.ui.theme.FilmAmber
@@ -61,12 +75,21 @@ import java.io.File
 @Composable
 fun CameraScreen(
     viewModel: CameraViewModel,
-    onPhotoCaptured: (File) -> Unit,
+    onOpenFilmLab: (File) -> Unit,
     onError: (String) -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val haptic = LocalHapticFeedback.current
+    var wasAligned by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.isShutterReady) {
+        if (state.isShutterReady && !wasAligned) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+        wasAligned = state.isShutterReady
+    }
 
     val previewView = remember {
         PreviewView(context).apply {
@@ -80,9 +103,12 @@ fun CameraScreen(
 
     DisposableEffect(lifecycleOwner) {
         viewModel.startSensors()
-        viewModel.bindCamera(lifecycleOwner, previewView)
+        viewModel.bindCamera(lifecycleOwner, previewView) { error ->
+            onError(error.message ?: "Camera could not be started")
+        }
         onDispose {
             viewModel.stopSensors()
+            viewModel.unbindCamera()
         }
     }
 
@@ -98,11 +124,9 @@ fun CameraScreen(
                 .aspectRatio(state.aspectRatio.ratio)
                 .align(Alignment.Center)
                 .clip(RoundedCornerShape(4.dp))
-                .pointerInput(state.minZoomRatio, state.maxZoomRatio) {
+                .pointerInput(viewModel, state.minZoomRatio, state.maxZoomRatio) {
                     detectTransformGestures { _, _, zoom, _ ->
-                        if (zoom != 1f) {
-                            viewModel.setZoomRatio(state.zoomRatio * zoom)
-                        }
+                        if (zoom != 1f) viewModel.zoomBy(zoom)
                     }
                 }
         ) {
@@ -112,6 +136,10 @@ fun CameraScreen(
             )
 
             PoseOverlayCanvas(poseGuide = state.selectedPoseGuide)
+
+            if (state.showGrid && state.selectedPoseGuide != com.framed.camera.vision.PoseGuide.RULE_OF_THIRDS) {
+                PoseOverlayCanvas(poseGuide = com.framed.camera.vision.PoseGuide.RULE_OF_THIRDS)
+            }
 
             FramingOverlay(
                 framingMode = state.framingMode,
@@ -130,19 +158,49 @@ fun CameraScreen(
                     .padding(top = 12.dp)
             )
 
-            state.sceneInsight?.let { insight ->
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 12.dp, top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                state.sceneInsight?.let { insight ->
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(
+                            text = "${insight.category} • ${(insight.confidence * 100).toInt()}%",
+                            color = FilmAmber,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
                 Surface(
-                    color = Color.Black.copy(alpha = 0.65f),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = 12.dp, top = 12.dp)
+                    color = if (state.captureFormat == com.framed.camera.camera.CaptureFormat.RAW_DNG_AND_JPEG) {
+                        FilmAmber
+                    } else {
+                        Color.Black.copy(alpha = if (state.rawCaptureSupported) 0.65f else 0.35f)
+                    },
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.clickable(enabled = state.rawCaptureSupported) {
+                        viewModel.toggleCaptureFormat(lifecycleOwner, previewView)
+                    }
                 ) {
                     Text(
-                        text = "${insight.category} • ${(insight.confidence * 100).toInt()}%",
-                        color = FilmAmber,
+                        text = if (state.captureFormat == com.framed.camera.camera.CaptureFormat.RAW_DNG_AND_JPEG) {
+                            "RAW + JPEG"
+                        } else {
+                            "JPEG"
+                        },
+                        color = if (state.captureFormat == com.framed.camera.camera.CaptureFormat.RAW_DNG_AND_JPEG) {
+                            Color.Black
+                        } else {
+                            Color.White
+                        },
                         style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                     )
                 }
             }
@@ -177,6 +235,32 @@ fun CameraScreen(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                val extLabel = when (state.extensionMode) {
+                    state.captureFormat == com.framed.camera.camera.CaptureFormat.RAW_DNG_AND_JPEG -> "STD RAW"
+                    state.extensionMode == ExtensionMode.HDR -> "HDR"
+                    state.extensionMode == ExtensionMode.NIGHT -> "NIGHT"
+                    else -> "STD"
+                }
+                Surface(
+                    color = if (state.extensionMode != ExtensionMode.NONE &&
+                        state.captureFormat != com.framed.camera.camera.CaptureFormat.RAW_DNG_AND_JPEG
+                    ) FilmAmber else Color.Black.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.clickable(
+                        enabled = state.captureFormat != com.framed.camera.camera.CaptureFormat.RAW_DNG_AND_JPEG
+                    ) {
+                        viewModel.cycleExtensionMode(lifecycleOwner, previewView)
+                    }
+                ) {
+                    Text(
+                        text = extLabel,
+                        color = if (state.extensionMode != ExtensionMode.NONE &&
+                            state.captureFormat != com.framed.camera.camera.CaptureFormat.RAW_DNG_AND_JPEG
+                        ) Color.Black else Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
                 Surface(
                     color = if (state.rawSensorTuning) FilmAmber else Color.Black.copy(alpha = 0.65f),
                     shape = RoundedCornerShape(20.dp),
@@ -201,6 +285,13 @@ fun CameraScreen(
                         imageVector = flashIcon,
                         contentDescription = "Flash Mode",
                         tint = if (state.flashMode == ImageCapture.FLASH_MODE_ON) FilmAmber else Color.White
+                    )
+                }
+                IconButton(onClick = viewModel::toggleGrid) {
+                    Icon(
+                        imageVector = Icons.Default.GridOn,
+                        contentDescription = "Rule of Thirds Grid",
+                        tint = if (state.showGrid) FilmAmber else Color.White
                     )
                 }
                 IconButton(onClick = viewModel::toggleManualSheet) {
@@ -336,23 +427,54 @@ fun CameraScreen(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Shutter Button (turns emerald green when coach reports Aligned)
+            // Shutter Row with Last-Captured Thumbnail Preview
             val shutterRingColor = if (state.isShutterReady) ReadyEmerald else Color.White
             val shutterCoreColor = if (state.isShutterReady) ReadyEmerald else Color.White
             Box(
-                modifier = Modifier
-                    .size(76.dp)
-                    .border(4.dp, shutterRingColor, CircleShape)
-                    .padding(6.dp)
-                    .clip(CircleShape)
-                    .background(shutterCoreColor)
-                    .clickable(enabled = !state.isCapturing) {
-                        viewModel.capturePhoto(
-                            onCaptured = onPhotoCaptured,
-                            onError = { err -> onError(err.message ?: "Capture failed") }
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                state.lastCapturedPath?.let { path ->
+                    val thumb by produceState<android.graphics.Bitmap?>(initialValue = null, key1 = path) {
+                        value = withContext(Dispatchers.IO) {
+                            val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
+                            BitmapFactory.decodeFile(path, opts)
+                        }
+                    }
+                    DisposableEffect(thumb) {
+                        onDispose { thumb?.recycle() }
+                    }
+                    val thumbnailBitmap = thumb
+                    if (thumbnailBitmap != null) {
+                        Image(
+                            bitmap = thumbnailBitmap.asImageBitmap(),
+                            contentDescription = "Last Photo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .padding(start = 24.dp)
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .border(2.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                                .clickable { onOpenFilmLab(File(path)) }
                         )
                     }
-            )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(76.dp)
+                        .border(4.dp, shutterRingColor, CircleShape)
+                        .padding(6.dp)
+                        .clip(CircleShape)
+                        .background(shutterCoreColor)
+                        .clickable(enabled = !state.isCapturing) {
+                            viewModel.capturePhoto { err ->
+                                onError(err.message ?: "Capture failed")
+                            }
+                        }
+                )
+            }
         }
     }
 }
