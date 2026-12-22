@@ -1,0 +1,53 @@
+name: Bug Report
+description: Report a crash, camera bug, or unexpected behavior in Framed Open Camera
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please include your device details so we can reproduce camera hardware issues accurately.
+  - type: input
+    id: device
+    attributes:
+      label: Device Model
+      placeholder: e.g. Pixel 8, Samsung Galaxy S24, OnePlus 12
+    validations:
+      required: true
+  - type: input
+    id: android-version
+    attributes:
+      label: Android Version
+      placeholder: e.g. Android 15 (API 35)
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: App Version / Release Tag
+      placeholder: e.g. v0.1.5
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug or crash.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open Framed
+        2. Tap ...
+        3. App crashes / unexpected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Screenshots (optional)
+      description: Paste any relevant logcat snippet or attach a screenshot.
+      render: shell
