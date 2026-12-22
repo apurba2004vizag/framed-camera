@@ -30,6 +30,15 @@ enum class FramingMode {
     DRAW_FRAME
 }
 
+enum class CompositionGrid(val label: String) {
+    NONE("No Grid"),
+    RULE_OF_THIRDS("Thirds"),
+    GOLDEN_RATIO("Golden Φ"),
+    CENTER_SYMMETRY("Symmetry"),
+    DIAGONAL("Diagonal"),
+    LEADING_LINES("Leading")
+}
+
 sealed class CoachingCue(val message: String, val isReady: Boolean = false) {
     data object Idle : CoachingCue("")
     data object Searching : CoachingCue("Scanning for subject...")
