@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Download Latest APK
+    url: https://github.com/apurba2004vizag/framed-camera/releases/latest
+    about: Grab the latest signed debug APK release directly.
+  - name: Project Download Page
+    url: https://apurba2004vizag.github.io/framed-camera/
+    about: Quick overview and Android installation instructions.
