@@ -1,0 +1,31 @@
+name: Feature Request
+description: Suggest a new camera control, framing guide, film preset, or UI improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature Summary
+      description: Describe the feature you would like to see.
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Why would this help photographers?
+      description: Explain the use case or workflow improvement.
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - CameraX / Hardware Controls
+        - AI Framing Coach / Poses
+        - Post-Shot Film Lab / Borders
+        - UI / UX Polish
+        - Docs / CI / Packaging
+    validations:
+      required: true
