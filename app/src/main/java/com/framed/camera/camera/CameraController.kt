@@ -181,7 +181,6 @@ class CameraController(
                 it.surfaceProvider = previewView.surfaceProvider
             }
             val capture = captureBuilder.build()
-            imageCapture = capture
 
             val analysis = ImageAnalysis.Builder()
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -200,11 +199,15 @@ class CameraController(
             camera = try {
                 provider.bindToLifecycle(lifecycleOwner, selector, preview, capture, analysis)
             } catch (exception: Exception) {
-                if (selector == baseSelector) throw exception
+                if (selector == baseSelector) {
+                    imageCapture = null
+                    throw exception
+                }
                 Log.w(TAG, "Camera extension cannot be combined with the active use cases; using standard capture.", exception)
                 provider.unbindAll()
                 provider.bindToLifecycle(lifecycleOwner, baseSelector, preview, capture, analysis)
             }
+            imageCapture = capture
 
             camera?.cameraInfo?.let { info ->
                 val cam2Info = Camera2CameraInfo.from(info)
@@ -360,7 +363,7 @@ class CameraController(
                         sensorPhysicalSizeMm = sensorPhysicalSizeMm
                     )
                     ContextCompat.getMainExecutor(context).execute { onCaptured(croppedFile) }
-                } catch (exception: Exception) {
+                } catch (exception: Throwable) {
                     jpegFile.delete()
                     File(context.cacheDir, "framed_capture_$timestamp.dng").delete()
                     ContextCompat.getMainExecutor(context).execute { onError(exception) }
@@ -390,7 +393,7 @@ class CameraController(
                     callback
                 )
             }
-        } catch (exception: Exception) {
+        } catch (exception: Throwable) {
             jpegFile.delete()
             File(context.cacheDir, "framed_capture_$timestamp.dng").delete()
             ContextCompat.getMainExecutor(context).execute { onError(exception) }
@@ -413,7 +416,13 @@ class CameraController(
         var cropped: Bitmap? = null
         var outFile: File? = null
         try {
-            val decoded = BitmapFactory.decodeFile(source.absolutePath)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(source.absolutePath, bounds)
+            var sampleSize = 1
+            val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+            while (maxDim / sampleSize > 4096) { sampleSize *= 2 }
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val decoded = BitmapFactory.decodeFile(source.absolutePath, decodeOpts)
                 ?: throw IllegalStateException("Failed to decode captured JPEG")
             bitmap = decoded
 
@@ -426,6 +435,7 @@ class CameraController(
             if (mirrorHorizontal) matrix.postScale(-1f, 1f)
             val transformed = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
             oriented = transformed
+            if (transformed !== decoded) { decoded.recycle(); bitmap = null }
 
             val targetRatio = aspectRatio.ratio
             val currentRatio = transformed.width.toFloat() / transformed.height.toFloat()
@@ -442,6 +452,7 @@ class CameraController(
             val top = ((transformed.height - cropH) / 2).coerceAtLeast(0)
             val croppedBitmap = Bitmap.createBitmap(transformed, left, top, cropW, cropH)
             cropped = croppedBitmap
+            if (croppedBitmap !== transformed) { transformed.recycle(); oriented = null }
 
             val outputFile = File(context.cacheDir, "framed_capture_${System.currentTimeMillis()}.jpg")
             outFile = outputFile
@@ -477,7 +488,7 @@ class CameraController(
             outExif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
             outExif.saveAttributes()
             return outputFile
-        } catch (exception: Exception) {
+        } catch (exception: Throwable) {
             outFile?.delete()
             throw exception
         } finally {
