@@ -245,7 +245,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     fun cyclePoseGuide() {
         val guides = PoseGuide.entries.filter { it != PoseGuide.RULE_OF_THIRDS }
-        val next = guides[(_uiState.value.selectedPoseGuide.ordinal + 1) % guides.size]
+        val currentIndex = guides.indexOf(_uiState.value.selectedPoseGuide).coerceAtLeast(0)
+        val next = guides[(currentIndex + 1) % guides.size]
         _uiState.update { it.copy(selectedPoseGuide = next) }
     }
 
