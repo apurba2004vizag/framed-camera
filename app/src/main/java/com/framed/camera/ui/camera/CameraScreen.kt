@@ -446,9 +446,6 @@ fun CameraScreen(
                             BitmapFactory.decodeFile(path, opts)
                         }
                     }
-                    DisposableEffect(thumb) {
-                        onDispose { thumb?.recycle() }
-                    }
                     val thumbnailBitmap = thumb
                     if (thumbnailBitmap != null) {
                         Image(
