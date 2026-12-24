@@ -170,7 +170,7 @@ fun CameraScreen(
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Text(
-                            text = state.compositionAi?.let { "${it.sceneName} • ${it.compositionScore}% • ${it.recommendedGrid.label} • ${it.recommendedLens.focalMm}mm" } ?: "${insight.category} • ${(insight.confidence * 100).toInt()}%",
+                            text = state.compositionAi?.let { "${it.sceneName} • ${it.lightingTag} • ${it.compositionScore}% • ${it.recommendedGrid.label} • ${it.recommendedLens.focalMm}mm" } ?: "${insight.category} • ${(insight.confidence * 100).toInt()}%",
                             color = FilmAmber,
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
