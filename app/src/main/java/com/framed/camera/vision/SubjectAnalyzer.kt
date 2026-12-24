@@ -6,6 +6,7 @@ import androidx.camera.core.ImageProxy
 import com.framed.camera.camera.OnePlus13Profile
 import com.framed.camera.vision.ai.CompositionAiEngine
 import com.framed.camera.vision.ai.CompositionAiResult
+import com.framed.camera.vision.ai.CompositionAiSmoother
 import com.framed.camera.vision.ai.FrameSignals
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.label.ImageLabeling
@@ -42,6 +43,7 @@ class SubjectAnalyzer {
     private val _compositionAi = MutableStateFlow<CompositionAiResult?>(null)
     val compositionAi: StateFlow<CompositionAiResult?> = _compositionAi.asStateFlow()
 
+    private val aiSmoother = CompositionAiSmoother()
     private val isProcessing = AtomicBoolean(false)
     private var frameCounter = 0
 
@@ -69,11 +71,11 @@ class SubjectAnalyzer {
                         mirrorX = isFrontCamera
                     )
                     _primarySubject.value = subject
-                    _compositionAi.value = CompositionAiEngine.evaluate(
+                    _compositionAi.value = aiSmoother.smooth(CompositionAiEngine.evaluate(
                         signals = signals,
                         sceneInsight = _sceneInsight.value,
                         subjectBox = subject
-                    )
+                    ))
                 }
                 .addOnFailureListener {
                     _primarySubject.value = null
@@ -85,11 +87,11 @@ class SubjectAnalyzer {
                             .addOnSuccessListener { labels ->
                                 val insight = SceneAdvisor.analyzeLabels(labels)
                                 _sceneInsight.value = insight
-                                _compositionAi.value = CompositionAiEngine.evaluate(
+                                _compositionAi.value = aiSmoother.smooth(CompositionAiEngine.evaluate(
                                     signals = signals,
                                     sceneInsight = insight,
                                     subjectBox = _primarySubject.value
-                                )
+                                ))
                             }
                             .addOnCompleteListener {
                                 isProcessing.set(false)
@@ -157,5 +159,6 @@ class SubjectAnalyzer {
     fun close() {
         detector.close()
         labeler.close()
+        aiSmoother.reset()
     }
 }
