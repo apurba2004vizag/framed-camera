@@ -86,6 +86,12 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         viewModelScope.launch {
+            subjectAnalyzer.compositionAi.collect { result ->
+                _uiState.update { it.copy(compositionAi = result) }
+            }
+        }
+
+        viewModelScope.launch {
             subjectAnalyzer.sceneInsight.collect { insight ->
                 val nextMode = if (insight?.category == "Low Light") {
                     ExtensionMode.NIGHT
@@ -168,6 +174,24 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         }
         _uiState.update { it.copy(extensionMode = next) }
         bindCamera(lifecycleOwner, previewView)
+    }
+
+    fun applyAiRecommendation() {
+        val ai = _uiState.value.compositionAi ?: return
+        _uiState.update { it.copy(activeGrid = ai.recommendedGrid) }
+        setZoomRatio(ai.recommendedLens.zoomRatio)
+        if (!_uiState.value.manualExposure.isManual) {
+            updateManualExposure { ev ->
+                val clamped = ai.recommendedEvBias.coerceIn(ev.exposureCompensationRange.first, ev.exposureCompensationRange.last)
+                ev.copy(exposureCompensationIndex = clamped)
+            }
+        }
+    }
+
+    fun cycleGridMode() {
+        val modes = com.framed.camera.vision.CompositionGrid.entries
+        val next = modes[(_uiState.value.activeGrid.ordinal + 1) % modes.size]
+        _uiState.update { it.copy(activeGrid = next, showGrid = next != com.framed.camera.vision.CompositionGrid.NONE) }
     }
 
     fun toggleGrid() {

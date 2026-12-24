@@ -135,7 +135,7 @@ fun CameraScreen(
                 modifier = Modifier.fillMaxSize()
             )
 
-            PoseOverlayCanvas(poseGuide = state.selectedPoseGuide)
+            PoseOverlayCanvas(poseGuide = state.selectedPoseGuide, compositionGrid = state.activeGrid)
 
             if (state.showGrid && state.selectedPoseGuide != com.framed.camera.vision.PoseGuide.RULE_OF_THIRDS) {
                 PoseOverlayCanvas(poseGuide = com.framed.camera.vision.PoseGuide.RULE_OF_THIRDS)
@@ -170,7 +170,7 @@ fun CameraScreen(
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Text(
-                            text = "${insight.category} • ${(insight.confidence * 100).toInt()}%",
+                            text = state.compositionAi?.let { "${it.sceneName} • ${it.lightingTag} • ${it.compositionScore}% • ${it.recommendedGrid.label} • ${it.recommendedLens.focalMm}mm" } ?: "${insight.category} • ${(insight.confidence * 100).toInt()}%",
                             color = FilmAmber,
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -292,7 +292,7 @@ fun CameraScreen(
                         tint = if (state.flashMode == ImageCapture.FLASH_MODE_ON) FilmAmber else Color.White
                     )
                 }
-                IconButton(onClick = viewModel::toggleGrid) {
+                IconButton(onClick = viewModel::cycleGridMode) {
                     Icon(
                         imageVector = Icons.Default.GridOn,
                         contentDescription = "Rule of Thirds Grid",
