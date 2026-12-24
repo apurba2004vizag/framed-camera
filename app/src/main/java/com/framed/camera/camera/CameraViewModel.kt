@@ -180,6 +180,12 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         val ai = _uiState.value.compositionAi ?: return
         _uiState.update { it.copy(activeGrid = ai.recommendedGrid) }
         setZoomRatio(ai.recommendedLens.zoomRatio)
+        if (!_uiState.value.manualExposure.isManual) {
+            updateManualExposure { ev ->
+                val clamped = ai.recommendedEvBias.coerceIn(ev.exposureCompensationRange.first, ev.exposureCompensationRange.last)
+                ev.copy(exposureCompensationIndex = clamped)
+            }
+        }
     }
 
     fun cycleGridMode() {
