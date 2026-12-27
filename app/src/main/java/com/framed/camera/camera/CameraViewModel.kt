@@ -65,10 +65,16 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                         isHorizonLevel = state.spiritLevel.isLevel,
                         rollDegrees = state.spiritLevel.rollDegrees
                     )
-                    val nextZoom = if (state.autoZoomEnabled && subject != null && eval.targetBox != null && subject.area > 0.01f) {
-                        val scaleFactor = kotlin.math.sqrt(eval.targetBox.area / subject.area)
-                        val desired = (state.zoomRatio * scaleFactor).coerceIn(state.minZoomRatio, state.maxZoomRatio)
-                        val smoothed = state.zoomRatio + 0.15f * (desired - state.zoomRatio)
+                    // Lock-then-zoom: only adjust zoom/lens AFTER the frame is aligned/fixed
+                    val nextZoom = if (state.autoZoomEnabled && eval.isAligned && subject != null && eval.targetBox != null && subject.area > 0.01f) {
+                        val aiLensZoom = state.compositionAi?.recommendedLens?.zoomRatio
+                        val desired = if (aiLensZoom != null) {
+                            aiLensZoom.coerceIn(state.minZoomRatio, state.maxZoomRatio)
+                        } else {
+                            val scaleFactor = kotlin.math.sqrt(eval.targetBox.area / subject.area)
+                            (state.zoomRatio * scaleFactor).coerceIn(state.minZoomRatio, state.maxZoomRatio)
+                        }
+                        val smoothed = state.zoomRatio + 0.18f * (desired - state.zoomRatio)
                         cameraController.setZoomRatio(smoothed)
                         smoothed
                     } else {
