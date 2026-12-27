@@ -10,19 +10,32 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import com.framed.camera.ui.theme.FilmAmber
 import com.framed.camera.ui.theme.ReadyEmerald
 import com.framed.camera.vision.FramingMode
 import com.framed.camera.vision.NormalizedRect
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+
+private val RainbowColors = listOf(
+    Color(0xFFFF3B6B),
+    Color(0xFFFF9F1C),
+    Color(0xFFFFE600),
+    Color(0xFF22E58B),
+    Color(0xFF38BDF8),
+    Color(0xFFA855F7)
+)
+private val GuideYellow = Color(0xFFFFE600)
 
 @Composable
 fun FramingOverlay(
@@ -84,35 +97,95 @@ fun FramingOverlay(
     ) {
         val w = size.width
         val h = size.height
+        val viewCenter = Offset(w / 2f, h / 2f)
 
-        // Detected subject box stays visually distinct from the alignment target.
-        if (framingMode != FramingMode.OFF && detectedSubject != null) {
-            drawRect(
-                color = if (isAligned) ReadyEmerald else FilmAmber.copy(alpha = 0.7f),
-                topLeft = Offset(detectedSubject.left * w, detectedSubject.top * h),
-                size = Size(detectedSubject.width * w, detectedSubject.height * h),
-                style = Stroke(
-                    width = 2.5f,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+        val activeBox = if (framingMode != FramingMode.OFF) (targetBox ?: detectedSubject) else null
+        if (activeBox != null) {
+            val topLeft = Offset(activeBox.left * w, activeBox.top * h)
+            val boxSize = Size(activeBox.width * w, activeBox.height * h)
+            val boxCenter = Offset(activeBox.centerX * w, activeBox.centerY * h)
+            val corner = CornerRadius(24f, 24f)
+
+            if (isAligned) {
+                // Solid glowing emerald locked frame
+                drawRoundRect(
+                    color = ReadyEmerald.copy(alpha = 0.28f),
+                    topLeft = topLeft,
+                    size = boxSize,
+                    cornerRadius = corner,
+                    style = Stroke(width = 16f)
                 )
-            )
+                drawRoundRect(
+                    color = ReadyEmerald,
+                    topLeft = topLeft,
+                    size = boxSize,
+                    cornerRadius = corner,
+                    style = Stroke(width = 6f)
+                )
+                drawCircle(color = ReadyEmerald.copy(alpha = 0.25f), radius = 26f, center = viewCenter)
+                drawCircle(color = ReadyEmerald, radius = 9f, center = viewCenter)
+            } else {
+                // Solid glowing rainbow gradient box
+                val rainbowBrush = Brush.linearGradient(
+                    colors = RainbowColors,
+                    start = topLeft,
+                    end = Offset(topLeft.x + boxSize.width, topLeft.y + boxSize.height)
+                )
+                drawRoundRect(
+                    brush = rainbowBrush,
+                    topLeft = topLeft,
+                    size = boxSize,
+                    cornerRadius = corner,
+                    style = Stroke(width = 14f),
+                    alpha = 0.30f
+                )
+                drawRoundRect(
+                    brush = rainbowBrush,
+                    topLeft = topLeft,
+                    size = boxSize,
+                    cornerRadius = corner,
+                    style = Stroke(width = 5.5f)
+                )
+
+                // Dotted yellow guiding line from viewfinder center -> target box center
+                drawLine(
+                    color = GuideYellow,
+                    start = viewCenter,
+                    end = boxCenter,
+                    strokeWidth = 5f,
+                    cap = StrokeCap.Round,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
+                )
+
+                // Target dot inside rainbow box
+                drawCircle(color = GuideYellow.copy(alpha = 0.28f), radius = 14f, center = boxCenter)
+                drawCircle(color = GuideYellow, radius = 6f, center = boxCenter)
+
+                // Center viewfinder crosshair reticle
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.85f),
+                    radius = 20f,
+                    center = viewCenter,
+                    style = Stroke(width = 2.5f)
+                )
+                drawLine(Color.White, Offset(viewCenter.x - 30f, viewCenter.y), Offset(viewCenter.x - 12f, viewCenter.y), strokeWidth = 2.5f, cap = StrokeCap.Round)
+                drawLine(Color.White, Offset(viewCenter.x + 12f, viewCenter.y), Offset(viewCenter.x + 30f, viewCenter.y), strokeWidth = 2.5f, cap = StrokeCap.Round)
+                drawLine(Color.White, Offset(viewCenter.x, viewCenter.y - 30f), Offset(viewCenter.x, viewCenter.y - 12f), strokeWidth = 2.5f, cap = StrokeCap.Round)
+                drawLine(Color.White, Offset(viewCenter.x, viewCenter.y + 12f), Offset(viewCenter.x, viewCenter.y + 30f), strokeWidth = 2.5f, cap = StrokeCap.Round)
+                drawCircle(color = GuideYellow, radius = 4f, center = viewCenter)
+            }
         }
 
-        // Target frame box with corner brackets
-        if (framingMode != FramingMode.OFF && targetBox != null) {
-            val bracketColor = if (isAligned) ReadyEmerald else Color.White
-            drawCornerBrackets(targetBox, w, h, bracketColor)
-        }
-
-        // Active finger drag rectangle
+        // Active finger drag rectangle (Draw Frame mode)
         val s = dragStart
         val e = dragCurrent
         if (s != null && e != null) {
-            drawRect(
-                color = FilmAmber,
+            drawRoundRect(
+                brush = Brush.linearGradient(RainbowColors, s, e),
                 topLeft = Offset(min(s.x, e.x), min(s.y, e.y)),
-                size = Size(kotlin.math.abs(e.x - s.x), kotlin.math.abs(e.y - s.y)),
-                style = Stroke(width = 3.5f)
+                size = Size(abs(e.x - s.x), abs(e.y - s.y)),
+                cornerRadius = CornerRadius(18f, 18f),
+                style = Stroke(width = 5f)
             )
         }
 
@@ -127,31 +200,4 @@ fun FramingOverlay(
             )
         }
     }
-}
-
-private fun DrawScope.drawCornerBrackets(
-    box: NormalizedRect,
-    w: Float,
-    h: Float,
-    color: Color
-) {
-    val l = box.left * w
-    val t = box.top * h
-    val r = box.right * w
-    val b = box.bottom * h
-    val arm = min(box.width * w, box.height * h) * 0.22f
-    val stroke = 5f
-
-    // Top-left
-    drawLine(color, Offset(l, t), Offset(l + arm, t), strokeWidth = stroke)
-    drawLine(color, Offset(l, t), Offset(l, t + arm), strokeWidth = stroke)
-    // Top-right
-    drawLine(color, Offset(r - arm, t), Offset(r, t), strokeWidth = stroke)
-    drawLine(color, Offset(r, t), Offset(r, t + arm), strokeWidth = stroke)
-    // Bottom-left
-    drawLine(color, Offset(l, b - arm), Offset(l, b), strokeWidth = stroke)
-    drawLine(color, Offset(l, b), Offset(l + arm, b), strokeWidth = stroke)
-    // Bottom-right
-    drawLine(color, Offset(r - arm, b), Offset(r, b), strokeWidth = stroke)
-    drawLine(color, Offset(r, b - arm), Offset(r, b), strokeWidth = stroke)
 }
