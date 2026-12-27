@@ -342,7 +342,7 @@ fun CameraScreen(
                     shape = RoundedCornerShape(24.dp)
                 ) {
                     Text(
-                        text = state.coachingCue.message,
+                        text = if (state.isShutterReady) "● LOCKED — SHOOT!" else state.coachingCue.message,
                         color = if (state.isShutterReady) Color.Black else Color.White,
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
