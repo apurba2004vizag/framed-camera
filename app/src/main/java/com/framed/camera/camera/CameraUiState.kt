@@ -31,7 +31,7 @@ data class CameraUiState(
     val minZoomRatio: Float = 1f,
     val maxZoomRatio: Float = 1f,
     val flashMode: Int = ImageCapture.FLASH_MODE_AUTO,
-    val rawSensorTuning: Boolean = true,
+    val rawSensorTuning: Boolean = false,
     val extensionMode: Int = ExtensionMode.HDR,
     val captureFormat: CaptureFormat = CaptureFormat.JPEG,
     val rawCaptureSupported: Boolean = false,
