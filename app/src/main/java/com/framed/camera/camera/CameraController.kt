@@ -244,11 +244,11 @@ class CameraController(
         val extender = Camera2Interop.Extender(builder)
         extender.setCaptureRequestOption(
             CaptureRequest.NOISE_REDUCTION_MODE,
-            CaptureRequest.NOISE_REDUCTION_MODE_OFF
+            CaptureRequest.NOISE_REDUCTION_MODE_MINIMAL
         )
         extender.setCaptureRequestOption(
             CaptureRequest.EDGE_MODE,
-            CaptureRequest.EDGE_MODE_OFF
+            CaptureRequest.EDGE_MODE_FAST
         )
         extender.setCaptureRequestOption(
             CaptureRequest.CONTROL_SCENE_MODE,
