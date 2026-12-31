@@ -33,6 +33,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     private var previewViewRef: WeakReference<PreviewView>? = null
     private var cameraErrorHandler: (Throwable) -> Unit = {}
     private var cameraScreenActive = false
+    private var lastAutoZoomMs = 0L
 
     init {
         viewModelScope.launch {
@@ -67,10 +68,17 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                     )
                     val nextZoom = if (state.autoZoomEnabled && subject != null && eval.targetBox != null && subject.area > 0.01f) {
                         val scaleFactor = kotlin.math.sqrt(eval.targetBox.area / subject.area)
-                        val desired = (state.zoomRatio * scaleFactor).coerceIn(state.minZoomRatio, state.maxZoomRatio)
-                        val smoothed = state.zoomRatio + 0.15f * (desired - state.zoomRatio)
-                        cameraController.setZoomRatio(smoothed)
-                        smoothed
+                        val rawDesired = (state.zoomRatio * scaleFactor).coerceIn(state.minZoomRatio, state.maxZoomRatio)
+                        val stops = listOf(1f, 2f, 3f, 6f).filter { it <= state.maxZoomRatio }
+                        val snapped = stops.minByOrNull { kotlin.math.abs(it - rawDesired) } ?: rawDesired
+                        val nowMs = System.currentTimeMillis()
+                        if (kotlin.math.abs(snapped - state.zoomRatio) >= 0.12f && nowMs - lastAutoZoomMs >= 650L) {
+                            lastAutoZoomMs = nowMs
+                            cameraController.setZoomRatio(snapped)
+                            snapped
+                        } else {
+                            state.zoomRatio
+                        }
                     } else {
                         state.zoomRatio
                     }
