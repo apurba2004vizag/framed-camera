@@ -99,7 +99,7 @@ fun FramingOverlay(
         val h = size.height
         val viewCenter = Offset(w / 2f, h / 2f)
 
-        val activeBox = if (framingMode != FramingMode.OFF) (targetBox ?: detectedSubject) else null
+        val activeBox = when (framingMode) { FramingMode.AUTO_FRAME -> detectedSubject; FramingMode.DRAW_FRAME -> targetBox; FramingMode.OFF -> null }
         if (activeBox != null) {
             val topLeft = Offset(activeBox.left * w, activeBox.top * h)
             val boxSize = Size(activeBox.width * w, activeBox.height * h)
