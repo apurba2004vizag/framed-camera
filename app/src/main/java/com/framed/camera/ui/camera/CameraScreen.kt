@@ -353,11 +353,12 @@ fun CameraScreen(
             // Quick Lens / Zoom Pills (Ultrawide, 1x, 2x, 5x based on device hardware)
             if (state.maxZoomRatio > state.minZoomRatio) {
                 val zoomStops = buildList {
-                    if (state.minZoomRatio < 0.9f) add(state.minZoomRatio)
+                    if (state.minZoomRatio < 0.9f) add(0.6f.coerceAtLeast(state.minZoomRatio))
                     add(1f)
                     if (state.maxZoomRatio >= 2f) add(2f)
-                    if (state.maxZoomRatio >= 5f) add(5f)
-                }
+                    if (state.maxZoomRatio >= 3f) add(3f)
+                    if (state.maxZoomRatio >= 6f) add(6f)
+                }.distinct()
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
