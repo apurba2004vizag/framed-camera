@@ -15,9 +15,9 @@ data class FilmAdjustments(
     val preset: FilmPreset = FilmPreset.PORTRA_400,
     val exposureEv: Float = 0f,       // -2.0f..2.0f
     val contrast: Float = 1.0f,       // 0.6f..1.5f
-    val grain: Float = 0.2f,          // 0f..1f
-    val halation: Float = 0.15f,      // 0f..1f
-    val vignette: Float = 0.2f,       // 0f..1f
+    val grain: Float = 0f,          // 0f..1f
+    val halation: Float = 0f,      // 0f..1f
+    val vignette: Float = 0f,       // 0f..1f
     val borderStyle: BorderStyle = BorderStyle.SPECS,
     val showDateStamp: Boolean = true,
     val showExifText: Boolean = true
