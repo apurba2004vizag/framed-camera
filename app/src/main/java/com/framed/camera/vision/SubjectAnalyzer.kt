@@ -1,9 +1,13 @@
 package com.framed.camera.vision
 
-import android.util.Log
 import androidx.annotation.OptIn
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageProxy
+import com.framed.camera.camera.OnePlus13Profile
+import com.framed.camera.vision.ai.CompositionAiEngine
+import com.framed.camera.vision.ai.CompositionAiResult
+import com.framed.camera.vision.ai.CompositionAiSmoother
+import com.framed.camera.vision.ai.FrameSignals
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.label.ImageLabeling
 import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
@@ -16,8 +20,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Runs on-device ML Kit Object Detection on the CameraX ImageAnalysis stream
- * and emits the primary subject's normalized bounding box.
+ * Runs on-device ML Kit Object Detection, Image Labeling, and the custom
+ * OnePlus 13 CompositionAiEngine over the CameraX ImageAnalysis stream.
  */
 class SubjectAnalyzer {
     private val options = ObjectDetectorOptions.Builder()
@@ -36,69 +40,90 @@ class SubjectAnalyzer {
     private val _sceneInsight = MutableStateFlow<SceneInsight?>(null)
     val sceneInsight: StateFlow<SceneInsight?> = _sceneInsight.asStateFlow()
 
-    @Volatile
-    private var isProcessing = false
+    private val _compositionAi = MutableStateFlow<CompositionAiResult?>(null)
+    val compositionAi: StateFlow<CompositionAiResult?> = _compositionAi.asStateFlow()
+
+    private val aiSmoother = CompositionAiSmoother()
+    private val isProcessing = AtomicBoolean(false)
     private var frameCounter = 0
 
     @OptIn(ExperimentalGetImage::class)
     fun analyze(imageProxy: ImageProxy, isFrontCamera: Boolean) {
-        if (isProcessing) {
+        val mediaImage = imageProxy.image
+        if (mediaImage == null || !isProcessing.compareAndSet(false, true)) {
             imageProxy.close()
             return
         }
 
-        isProcessing = true
-        val proxyClosed = AtomicBoolean(false)
-        fun finishFrame() {
-            isProcessing = false
-            if (proxyClosed.compareAndSet(false, true)) imageProxy.close()
-        }
-
         try {
-            val mediaImage = imageProxy.image
-            if (mediaImage == null) {
-                finishFrame()
-                return
-            }
+            val signals = extractSignalsSafe(imageProxy)
             val rotation = imageProxy.imageInfo.rotationDegrees
             val inputImage = InputImage.fromMediaImage(mediaImage, rotation)
-
-            // Effective dimensions after rotation
             val rotatedWidth = if (rotation == 90 || rotation == 270) imageProxy.height else imageProxy.width
             val rotatedHeight = if (rotation == 90 || rotation == 270) imageProxy.width else imageProxy.height
 
-            val labelSceneThisFrame = ++frameCounter % 4 == 0
             detector.process(inputImage)
                 .addOnSuccessListener { objects ->
-                    _primarySubject.value = pickPrimarySubject(
+                    val subject = pickPrimarySubject(
                         objects = objects,
                         frameWidth = rotatedWidth.toFloat(),
                         frameHeight = rotatedHeight.toFloat(),
                         mirrorX = isFrontCamera
                     )
+                    _primarySubject.value = subject
+                    _compositionAi.value = aiSmoother.smooth(CompositionAiEngine.evaluate(
+                        signals = signals,
+                        sceneInsight = _sceneInsight.value,
+                        subjectBox = subject
+                    ))
                 }
                 .addOnFailureListener {
                     _primarySubject.value = null
                 }
                 .addOnCompleteListener {
-                    if (labelSceneThisFrame) {
-                        try {
-                            labeler.process(inputImage)
-                                .addOnSuccessListener { labels ->
-                                    _sceneInsight.value = SceneAdvisor.analyzeLabels(labels)
-                                }
-                                .addOnCompleteListener { finishFrame() }
-                        } catch (exception: Exception) {
-                            Log.w(TAG, "Scene labeling could not process a camera frame", exception)
-                            finishFrame()
-                        }
+                    frameCounter++
+                    if (frameCounter % OnePlus13Profile.AI_LABEL_INTERVAL_FRAMES == 0) {
+                        labeler.process(inputImage)
+                            .addOnSuccessListener { labels ->
+                                val insight = SceneAdvisor.analyzeLabels(labels)
+                                _sceneInsight.value = insight
+                                _compositionAi.value = aiSmoother.smooth(CompositionAiEngine.evaluate(
+                                    signals = signals,
+                                    sceneInsight = insight,
+                                    subjectBox = _primarySubject.value
+                                ))
+                            }
+                            .addOnCompleteListener {
+                                isProcessing.set(false)
+                                imageProxy.close()
+                            }
                     } else {
-                        finishFrame()
+                        isProcessing.set(false)
+                        imageProxy.close()
                     }
                 }
-        } catch (exception: Exception) {
-            Log.e(TAG, "Failed to process a camera frame", exception)
-            finishFrame()
+        } catch (_: Throwable) {
+            isProcessing.set(false)
+            imageProxy.close()
+        }
+    }
+
+    private fun extractSignalsSafe(imageProxy: ImageProxy): FrameSignals {
+        return try {
+            val yPlane = imageProxy.planes.firstOrNull() ?: return FrameSignals()
+            val buffer = yPlane.buffer
+            val bytes = ByteArray(buffer.remaining())
+            val dup = buffer.duplicate()
+            dup.get(bytes)
+            CompositionAiEngine.extractYPlaneSignals(
+                yBytes = bytes,
+                width = imageProxy.width,
+                height = imageProxy.height,
+                rowStride = yPlane.rowStride,
+                step = OnePlus13Profile.CV_GRID_SAMPLE_STEP
+            )
+        } catch (_: Throwable) {
+            FrameSignals()
         }
     }
 
@@ -109,7 +134,6 @@ class SubjectAnalyzer {
         mirrorX: Boolean
     ): NormalizedRect? {
         if (objects.isEmpty() || frameWidth <= 0f || frameHeight <= 0f) return null
-
         val primary = objects.maxByOrNull { obj ->
             val box = obj.boundingBox
             val area = box.width() * box.height()
@@ -135,9 +159,6 @@ class SubjectAnalyzer {
     fun close() {
         detector.close()
         labeler.close()
-    }
-
-    companion object {
-        private const val TAG = "SubjectAnalyzer"
+        aiSmoother.reset()
     }
 }

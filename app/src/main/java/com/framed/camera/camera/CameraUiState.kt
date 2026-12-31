@@ -6,7 +6,9 @@ import androidx.camera.extensions.ExtensionMode
 import com.framed.camera.vision.CoachingCue
 import com.framed.camera.vision.FramingMode
 import com.framed.camera.vision.NormalizedRect
+import com.framed.camera.vision.CompositionGrid
 import com.framed.camera.vision.PoseGuide
+import com.framed.camera.vision.ai.CompositionAiResult
 import com.framed.camera.vision.SceneInsight
 
 enum class CaptureFormat {
@@ -29,7 +31,7 @@ data class CameraUiState(
     val minZoomRatio: Float = 1f,
     val maxZoomRatio: Float = 1f,
     val flashMode: Int = ImageCapture.FLASH_MODE_AUTO,
-    val rawSensorTuning: Boolean = true,
+    val rawSensorTuning: Boolean = false,
     val extensionMode: Int = ExtensionMode.HDR,
     val captureFormat: CaptureFormat = CaptureFormat.JPEG,
     val rawCaptureSupported: Boolean = false,
@@ -41,6 +43,8 @@ data class CameraUiState(
     val framingMode: FramingMode = FramingMode.OFF,
     val autoZoomEnabled: Boolean = false,
     val sceneInsight: SceneInsight? = null,
+    val compositionAi: CompositionAiResult? = null,
+    val activeGrid: CompositionGrid = CompositionGrid.NONE,
     val detectedSubjectBox: NormalizedRect? = null,
     val targetFrameBox: NormalizedRect? = null,
     val customDrawBox: NormalizedRect? = null,
